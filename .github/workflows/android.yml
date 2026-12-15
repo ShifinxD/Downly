@@ -28,6 +28,21 @@ jobs:
       - name: Extract Downly ZIP
         run: unzip -q Downly-starter-with-share.zip -d downly-src
 
+        
+      - name: Fix URL validation syntax
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("downly-src/src/main.jsx")
+          s = p.read_text()
+          s = s.replace(
+              r'/^https?:\\/\\//i',
+              r'/^https?:\/\//i'
+          )
+          p.write_text(s)
+          PY
+
+
       - name: Install dependencies
         working-directory: downly-src
         run: |
