@@ -4,8 +4,7 @@ name: Build Downly APK
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
 
 jobs:
   build:
@@ -26,28 +25,59 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Install dependencies
-        run: npm install
+      - name: Extract Downly ZIP
+        run: unzip -q Downly-starter-with-share.zip -d downly-src
 
-      - name: Build web app
+      - name: Install dependencies
+        working-directory: downly-src
+        run: |
+          npm install
+          npm install --no-save @capacitor/cli@^7
+
+      - name: Build website
+        working-directory: downly-src
         run: npm run build
 
-      - name: Setup Android
-        run: |
-          npm install @capacitor/cli@^7
-          npx cap add android
+      - name: Add Android
+        working-directory: downly-src
+        run: npx cap add android
 
-      - name: Install share activity
+      - name: Add Share feature
+        working-directory: downly-src
         run: |
           mkdir -p android/app/src/main/java/com/downly/app
           cp android-share-addon/app/src/main/java/com/downly/app/DownlyShareActivity.java android/app/src/main/java/com/downly/app/
-          sed -i '/<application>/a\
-          <activity android:name="com.downly.app.DownlyShareActivity" android:label="Downly" android:exported="true" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:excludeFromRecents="true"><intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter></activity>' android/app/src/main/AndroidManifest.xml
+
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          activity = '''
+              <activity
+                  android:name="com.downly.app.DownlyShareActivity"
+                  android:label="Downly"
+                  android:exported="true"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                  android:excludeFromRecents="true">
+                  <intent-filter>
+                      <action android:name="android.intent.action.SEND"/>
+                      <category android:name="android.intent.category.DEFAULT"/>
+                      <data android:mimeType="text/plain"/>
+                  </intent-filter>
+              </activity>
+          '''
+          pos = s.find(">", s.find("<application")) + 1
+          if pos == 0:
+              raise Exception("Application tag not found")
+          s = s[:pos] + activity + s[pos:]
+          p.write_text(s)
+          PY
+
           npx cap sync android
 
       - name: Build APK
+        working-directory: downly-src/android
         run: |
-          cd android
           chmod +x gradlew
           ./gradlew assembleDebug
 
@@ -55,4 +85,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Downly-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: downly-src/android/app/build/outputs/apk/debug/app-debug.apk
